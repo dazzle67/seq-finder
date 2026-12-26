@@ -1,0 +1,140 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl"><head><meta charset="utf-8">
+<title>باحث التسلسل الجيني</title>
+<meta name="claude:search" content="أداة عربية للبحث داخل تسلسل DNA أو RNA بصيغة FASTA. تلصق التسلسل وتكتب جزءًا منه أو رقم موقع، فتنقلك إليه وتلوّنه وتعطيك طوله وترجمته إلى بروتين. Arabic DNA sequence finder, FASTA motif search and ORF finder, yellow and white.">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;600&family=IBM+Plex+Sans+Arabic:wght@400;600;700&display=swap">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#fff,#141310);--ink:light-dark(#15140f,#f4f1e6);--soft:light-dark(#f3f1e8,#232119);--mut:light-dark(#5d5a4c,#b5b09c);--y:#ffd21f;--hit:light-dark(#ffe88a,#6b5600);--a:light-dark(#0b7a35,#6fdc93);--c:light-dark(#1650d0,#8db4ff);--g:light-dark(#15140f,#f4f1e6);--t:light-dark(#c8201a,#ff8d85)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.6 "IBM Plex Sans Arabic",Tahoma,sans-serif;overflow-x:clip}
+section{padding:22px max(16px,calc(50vw - 480px))}
+h1{font-size:clamp(30px,7vw,44px);line-height:1.2;margin:0 0 12px}h2{font-size:21px;margin:0 0 10px}
+p{margin:0 0 10px}
+.seq,textarea,#q{font-family:"IBM Plex Mono",monospace;direction:ltr;text-align:left}
+button,select,input,textarea{font:inherit;font-size:16px;color:inherit}
+button,select{min-height:44px;padding:6px 16px;border:0;border-radius:8px;background:var(--soft);cursor:pointer}
+button.k{background:#15140f;color:#fff;font-weight:600}
+:focus-visible{outline:3px solid var(--c);outline-offset:2px}
+.row{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.mut{color:var(--mut);font-size:14px}
+@media(prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}
+.top{background:var(--y);color:#15140f}
+#q{flex:1 1 220px;min-height:52px;padding:8px 14px;border:2px solid #15140f;border-radius:8px;background:#fff;color:#15140f}
+#q::placeholder{color:#6b6858}
+.top .k{min-height:52px}.top select{background:#fff;color:#15140f}
+.top label{display:flex;gap:8px;align-items:center;min-height:44px}.top input[type=checkbox]{width:22px;height:22px;accent-color:#15140f}
+#msg{font-weight:600;margin:10px 0 0;min-height:26px}
+</style></head><body>
+<section class="top">
+<h1>باحث التسلسل الجيني</h1>
+<form id="f"><div class="row"><input id="q" aria-label="الجزء المطلوب" placeholder="AGACATCAG / 800-860" autocomplete="off" autocapitalize="characters" spellcheck="false"><button class="k">ابحث</button></div>
+<div class="row" style="margin-top:8px"><select id="mm" aria-label="عدد الاختلافات المسموحة"><option value="0">تطابق تام</option><option value="1">اسمح باختلاف واحد</option><option value="2">اسمح باختلافين</option><option value="3">اسمح بثلاثة اختلافات</option></select>
+<label><input type="checkbox" id="rc"> ابحث في الشريط المقابل أيضًا</label></div></form>
+<p id="msg" role="status"></p>
+</section>
+
+<style>
+#view{height:44vh;min-height:230px;overflow-y:auto;background:var(--soft);border-radius:8px;padding:10px;font-size:14px;line-height:1.75;position:relative}
+#view div{white-space:pre;display:flex}#view i{font-style:normal;color:var(--mut);flex:0 0 54px;font-size:13px;user-select:none}
+mark{background:var(--hit);color:inherit}mark.on{background:var(--y);color:#15140f;font-weight:600}
+#part{overflow-wrap:anywhere;max-height:190px;overflow-y:auto;font-size:16px;font-weight:600;background:var(--soft);border-radius:8px;padding:10px;margin-bottom:10px}
+.A{color:var(--a)}.C{color:var(--c)}.G{color:var(--g)}.T{color:var(--t)}
+dl{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:12px;margin:0 0 12px}dt{font-size:14px;color:var(--mut)}dd{margin:0;font-size:20px;font-weight:700}
+#prot{overflow-wrap:anywhere;max-height:130px;overflow-y:auto}
+</style>
+<section>
+<div class="row" style="margin-bottom:10px"><button id="prev">السابق</button><button id="next">التالي</button><span id="cnt" class="mut"></span></div>
+<p class="mut" id="name" dir="auto"></p>
+<div id="view" class="seq" tabindex="0" aria-label="التسلسل"></div>
+</section>
+<section id="res" hidden>
+<h2>الجزء المحدد</h2>
+<div id="part" class="seq"></div>
+<dl id="info"></dl>
+<p class="mut">الترجمة إلى بروتين، بدءًا من أول حرف في الجزء (* تعني كودون توقف)</p>
+<p id="prot" class="seq"></p>
+<div class="row"><button class="k" id="copy">انسخ الجزء FASTA</button><button id="copyp">انسخ البروتين</button></div>
+</section>
+
+<style>
+#in{width:100%;height:150px;padding:10px;border:2px solid var(--mut);border-radius:8px;background:var(--bg);font-size:16px;resize:vertical}
+#orfs{display:grid;gap:8px}#orfs button{text-align:start;display:block;width:100%;padding:8px 14px}
+#orfs span{display:block;height:8px;background:var(--bg);border-radius:4px;margin-top:6px;direction:ltr;overflow:hidden}#orfs b{display:block;height:8px;background:var(--y);border-radius:4px}
+</style>
+<section>
+<h2>الصق تسلسلك هنا</h2>
+<p>من صفحة NCBI بصيغة FASTA، انسخ السطر الذي يبدأ بعلامة &gt; وكل الحروف تحته.</p>
+<textarea id="in" aria-label="التسلسل بصيغة FASTA" spellcheck="false"></textarea>
+<div class="row" style="margin-top:8px"><button class="k" id="load">استخدم هذا التسلسل</button><button id="clear">مسح</button><button id="demo">المثال</button><select id="rec" hidden aria-label="اختر التسلسل"></select></div>
+<p class="mut" id="note" style="margin-top:8px">المثال: أول 210 حروف فقط من AB750369.1</p>
+</section>
+<section>
+<h2>أجزاء يُحتمل أنها جينات (ORF)</h2>
+<p class="mut">تبدأ بـ ATG وتنتهي بكودون توقف، بطول 150 حرفًا أو أكثر، في الاتجاه الأمامي. اضغط على جزء للانتقال إليه. قد لا تظهر كل الجينات، لأن بعضها لا يبدأ بـ ATG.</p>
+<div id="orfs"></div>
+</section>
+<script>{
+const $=i=>document.getElementById(i),KEY='seqfinder1',hot=window.claude?.hot;
+const DEMO=`>AB750369.1:782-991 Human immunodeficiency virus 1 proviral DNA, isolate: 01CN-DL003
+ATGGGTGCGAGAGCGTCAATATTAAGAGGGGGAAAATTAGATAAATGGGAAAAAATTAGGTTAAGGCCAG
+GGGGAAAGAAACGCTATATGTTAAAACACCTAGTATGGGCAAGCAGGGAGCTGGAAAAATTTGCACTTAA
+CCCTGGCCTTTTAGAGACATCAGAAGGCTGTAAGCAAATAATGAAACAGCTACAACCAGCTCTTCAGACA`;
+const IU={A:'A',C:'C',G:'G',T:'T',R:'AG',Y:'CT',S:'CG',W:'AT',K:'GT',M:'AC',B:'CGT',D:'AGT',H:'ACT',V:'ACG',N:'ACGT'};
+const CP={A:'T',C:'G',G:'C',T:'A',R:'Y',Y:'R',S:'S',W:'W',K:'M',M:'K',B:'V',V:'B',D:'H',H:'D',N:'N'};
+const AA='FFLLSSSSYY**CC*WLLLLPPPPHHQQRRRRIIIMTTTTNNKKSSRRVVVVAAAADDEEGGGG';
+const rev=s=>[...s].reverse().map(c=>CP[c]||'N').join('');
+const tr=s=>{let o='';for(let i=0;i+2<s.length;i+=3){const n=[0,1,2].map(k=>'TCAG'.indexOf(s[i+k]));o+=n.includes(-1)?'X':AA[n[0]*16+n[1]*4+n[2]]}return o};
+const parse=t=>{const out=[];let r=null;for(const l of t.split(/\r?\n/)){if(l.trim()[0]==='>'){r={h:l.trim().slice(1),s:''};out.push(r)}else if(l.trim()){if(!r){r={h:'',s:''};out.push(r)}r.s+=l}}
+ for(const x of out){x.s=x.s.toUpperCase().replace(/U/g,'T').replace(/[^ACGTRYSWKMBDHVN]/g,'');const m=x.h.match(/^\S+?:(\d+)-(\d+)/);x.off=m&&+m[2]-+m[1]+1===x.s.length?+m[1]-1:0}
+ return out.filter(x=>x.s)};
+let recs=[],R={h:'',s:'',off:0},hits=[],cur=-1,per=30,text='';
+const find=(q,mm,both)=>{const o=[],go=(p,st)=>{for(let i=0;i+p.length<=R.s.length;i++){let d=0,j=0;for(;j<p.length;j++)if(!IU[p[j]].includes(R.s[i+j])&&++d>mm)break;if(j===p.length)o.push({s:i,e:i+p.length,st,d})}};
+ go(q,'+');if(both&&rev(q)!==q)go(rev(q),'-');return o.sort((a,b)=>a.s-b.s)};
+const draw=()=>{const v=$('view'),m=new Uint8Array(R.s.length);for(const h of hits)m.fill(1,h.s,h.e);if(hits[cur])m.fill(2,hits[cur].s,hits[cur].e);
+ per=Math.max(10,Math.floor((v.clientWidth-84)/8.45/10)*10);let o='';
+ for(let i=0;i<R.s.length;i+=per){o+='<div><i>'+(i+1+R.off)+'</i><span>';const end=Math.min(i+per,R.s.length);for(let j=i;j<end;){let k=j;while(k<end&&m[k]===m[j])k++;const t=R.s.slice(j,k);o+=m[j]?`<mark${m[j]===2?' class="on"':''}>${t}</mark>`:t;j=k}o+='</span></div>'}
+ v.innerHTML=o};
+const show=(scroll)=>{draw();const h=hits[cur];$('res').hidden=!h;$('prev').disabled=$('next').disabled=hits.length<2;$('cnt').textContent=h?`${cur+1} من ${hits.length}`:'';if(!h)return;
+ let p=R.s.slice(h.s,h.e);if(h.st==='-')p=rev(p);
+ $('part').innerHTML=p.length>6000?p:p.replace(/(.)\1*/g,(x,c)=>`<span class="${c}">${x}</span>`);
+ const gc=Math.round((p.match(/[GC]/g)||[]).length/p.length*100);
+ $('info').innerHTML=[['الموقع',`<bdi dir="ltr">${h.s+1+R.off}-${h.e+R.off}</bdi>`],['الطول',p.length+' حرف'],['نسبة GC',gc+'%'],['الاتجاه',h.st==='-'?'الشريط المقابل':'أمامي'],...(h.d?[['الاختلافات',h.d]]:[])].map(x=>`<div><dt>${x[0]}</dt><dd>${x[1]}</dd></div>`).join('');
+ $('prot').textContent=tr(p)||'الجزء أقصر من 3 حروف';
+ const row=$('view').children[Math.floor(h.s/per)];if(row)$('view').scrollTop=row.offsetTop-60;
+ if(scroll)$('view').scrollIntoView({block:'center',behavior:matchMedia('(prefers-reduced-motion:reduce)').matches?'auto':'smooth'})};
+const search=(scroll)=>{const raw=$('q').value.trim().replace(/[٠-٩]/g,c=>c.charCodeAt(0)-1632);hits=[];cur=-1;let msg='';const L=R.s.length,lo=R.off+1,hi=R.off+L;
+ const n=raw.match(/^(\d+)(?:\s*(?:-|–|\.\.|:)\s*(\d+))?$/);
+ if(!L)msg='الصق تسلسلًا أولًا.';else if(!raw)msg='';
+ else if(n){let a=+n[1],b=+(n[2]||n[1]);if(a>b)[a,b]=[b,a];if(a<lo||b>hi)msg=`المواقع المتاحة من ${lo} إلى ${hi}.`;else{hits=[{s:a-lo,e:b-lo+1,st:'+',d:0}];msg='انتقلت إلى الموقع.'}}
+ else{const q=raw.toUpperCase().replace(/^>.*\n/,'').replace(/[\s\d]/g,'').replace(/U/g,'T'),mm=+$('mm').value;
+  if(/[^ACGTRYSWKMBDHVN]/.test(q))msg='اكتب حروف DNA أو RNA مثل ATGC، أو أرقامًا مثل 800-860.';
+  else if(q.length<2+mm*3)msg='اكتب جزءًا أطول.';
+  else{hits=find(q,mm,$('rc').checked);msg=hits.length?`وجدته ${hits.length===1?'مرة واحدة':hits.length===2?'مرتين':'بعدد مرات: '+hits.length}.`:'غير موجود. جرّب السماح باختلاف، أو جزءًا أقصر.'}}
+ if(hits.length)cur=0;$('msg').textContent=msg;show(scroll&&cur===0);save()};
+const orfs=()=>{const o=[],s=R.s;for(let f=0;f<3;f++){let st=-1,i=f;for(;i+2<s.length;i+=3){const c=s.substr(i,3);if(st<0&&c==='ATG')st=i;else if(st>=0&&/^(TAA|TAG|TGA)$/.test(c)){if(i+3-st>=150)o.push([st,i+3,1]);st=-1}}if(st>=0&&i-st>=150)o.push([st,i,0])}
+ o.sort((a,b)=>b[1]-b[0]-a[1]+a[0]);$('orfs').innerHTML=o.slice(0,15).map(x=>`<button data-a="${x[0]}" data-b="${x[1]}"><bdi dir="ltr">${x[0]+1+R.off}-${x[1]+R.off}</bdi>، طوله ${x[1]-x[0]} حرفًا${x[2]?'':'، مفتوح حتى نهاية التسلسل'}<span><b style="margin-left:${x[0]/s.length*100}%;width:${(x[1]-x[0])/s.length*100}%"></b></span></button>`).join('')||'<p>لم يظهر جزء بهذا الطول في التسلسل.</p>'};
+const pick=i=>{R=recs[i]||{h:'',s:'',off:0};$('name').textContent=R.s?`${R.h||'تسلسل بلا اسم'} (${R.s.length} حرف)`:'لا يوجد تسلسل بعد.';orfs();search(false)};
+const load=t=>{text=t;const p=parse(t);if(p.some(x=>x.s.length>300000)){$('note').textContent='التسلسل أطول من 300,000 حرف. الصق جزءًا أصغر.';return}
+ recs=p;$('rec').hidden=p.length<2;$('rec').replaceChildren(...p.map((x,i)=>new Option((x.h||'تسلسل '+(i+1)).slice(0,40),i)));
+ $('note').textContent=t===DEMO?'المثال: أول 210 حروف فقط من AB750369.1':p.length?`تم التحميل: ${p.length>1?p.length+' تسلسلات، اختر واحدًا':p[0].s.length+' حرف'}.${p[0].off?' الأرقام حسب موقعها في الجينوم الأصلي.':''}`:'لم أجد حروف تسلسل في النص.';pick(0)};
+const state=()=>({t:$('in').value,used:text,q:$('q').value,mm:$('mm').value,rc:$('rc').checked,r:$('rec').value});
+const save=()=>{try{localStorage.setItem(KEY,JSON.stringify(state()))}catch(e){}hot?.snapshot?.(state)};
+const say=(b,t)=>navigator.clipboard.writeText(t).then(()=>'تم النسخ',()=>'تعذر النسخ، حدده يدويًا').then(m=>{const o=b.dataset.o||(b.dataset.o=b.textContent);b.textContent=m;setTimeout(()=>b.textContent=o,1600)});
+const piece=()=>{const h=hits[cur],p=R.s.slice(h.s,h.e);return h.st==='-'?rev(p):p};
+$('f').onsubmit=e=>{e.preventDefault();$('q').blur();search(true)};
+$('mm').onchange=$('rc').onchange=()=>search(false);
+$('next').onclick=()=>{cur=(cur+1)%hits.length;show()};$('prev').onclick=()=>{cur=(cur-1+hits.length)%hits.length;show()};
+$('load').onclick=()=>{load($('in').value);if(recs.length)scrollTo({top:0})};
+$('clear').onclick=()=>{$('in').value='';save();$('in').focus()};
+$('demo').onclick=()=>{$('in').value=DEMO;$('q').value='AGACATCAG';load(DEMO)};
+$('in').oninput=$('q').oninput=save;$('rec').onchange=()=>pick(+$('rec').value);
+$('orfs').onclick=e=>{const b=e.target.closest('button');if(!b)return;hits=[{s:+b.dataset.a,e:+b.dataset.b,st:'+',d:0}];cur=0;$('msg').textContent='';show(true)};
+$('copy').onclick=e=>{const h=hits[cur];say(e.currentTarget,`>${(R.h.split(/\s/)[0]||'seq').split(':')[0]}:${h.st==='-'?'c'+(h.e+R.off)+'-'+(h.s+1+R.off):(h.s+1+R.off)+'-'+(h.e+R.off)}\n`+piece().replace(/.{70}(?=.)/g,'$&\n'))};
+$('copyp').onclick=e=>say(e.currentTarget,tr(piece()));
+let w=0;const ro=new ResizeObserver(()=>{const n=$('view').clientWidth;if(Math.abs(n-w)>8){w=n;show()}});
+const start=d=>{if(!d?.used)try{d=JSON.parse(localStorage.getItem(KEY))}catch(e){}
+ if(!d?.used)d={t:DEMO,used:DEMO,q:'AGACATCAG'};$('in').value=d.t??'';$('q').value=d.q||'';$('mm').value=d.mm||'0';$('rc').checked=!!d.rc;load(d.used);if(+d.r>0&&recs[+d.r]){$('rec').value=d.r;pick(+d.r)}ro.observe($('view'))};
+hot?.ready?hot.ready(start):start(hot?.data);
+}</script></body></html>
